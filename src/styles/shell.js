@@ -2889,9 +2889,8 @@ ${STYLES}
 .card .media-gallery-head .media-mark-all.armed{background:var(--c-acc-bg) !important;border-color:var(--c-acc-bdr) !important;color:var(--c-acc-text) !important;}
 @media(max-width:360px){.card .media-gallery-head .media-mark-all svg{display:none;}}
 /* Long Clips/Reviews lists scroll smoothly on phones: a blur behind every row's duration chip
-   and painting every off-screen row made scrolling lag. */
+   made scrolling lag. */
 .card .media-gallery .ec .ed{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;background:rgba(0,0,0,.72) !important;}
-.card .media-gallery .ec,.card .media-gallery .rev,.card .media-gallery .rec{content-visibility:auto;contain-intrinsic-size:auto 80px;}
 .card .media-gallery .mg-more{padding:10px;text-align:center;font-size:12px;color:#8e8e93;}
 ${TOGETHER_STYLES}
 

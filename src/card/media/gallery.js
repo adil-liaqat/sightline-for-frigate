@@ -109,16 +109,38 @@ _galleryGroupByDay(items, tsOf, rowHtml) {
     return html;
   },
 
-/** Add the next page of clips when the Clips list is scrolled near its end. */
+/** The clips the Clips list shows, newest first. */
+_galleryClipEvents() {
+    return [...this._filterMediaEvents(this._eventsMode==='all'?this._allDisplayEvents():this._events)].sort((a,b)=>Number(b.start_time)-Number(a.start_time));
+  },
+
+/**
+ * Add the next page of clips when the Clips list is scrolled near its end. The new rows are
+ * appended to the list instead of redrawing it: rebuilding the list (or resetting its scroll
+ * position) while the finger is flicking makes iOS stop the scroll momentum dead.
+ */
 _galleryMoreOnScroll(grid) {
     if(this._galleryMode!=='clips' || !this._galleryMoreLeft || this._galleryPaging) return;
     if(grid.scrollTop+grid.clientHeight<grid.scrollHeight-240) return;
     this._galleryPaging=true;
-    this._galleryLimit=(Number(this._galleryLimit)||GALLERY_PAGE)+GALLERY_PAGE;
-    const top=grid.scrollTop;
-    this._renderGallery();
-    grid.scrollTop=top;
-    requestAnimationFrame(()=>{ this._galleryPaging=false; });
+    const all=this._galleryClipEvents();
+    const from=grid.querySelectorAll('.ec').length ? Math.min(all.length,Number(this._galleryLimit)||GALLERY_PAGE) : 0;
+    const to=Math.min(all.length,from+GALLERY_PAGE);
+    this._galleryLimit=to;
+    this._galleryMoreLeft=Math.max(0,all.length-to);
+    const oldGroups=this._tgGroups;
+    const html=this._clipsListHTML(all.slice(from,to));
+    if(oldGroups) oldGroups.forEach((v,k)=>this._tgGroups.set(k,v));
+    const tmp=document.createElement('div'); tmp.innerHTML=html;
+    // the new page can start on the day the list already ends on: do not repeat its header
+    const hdrs=grid.querySelectorAll('.mg-day'); const last=hdrs.length?hdrs[hdrs.length-1].textContent:null;
+    const first=tmp.firstElementChild;
+    if(first && first.classList.contains('mg-day') && first.textContent===last) first.remove();
+    const more=grid.querySelector('.mg-more');
+    const frag=document.createDocumentFragment(); while(tmp.firstChild) frag.appendChild(tmp.firstChild);
+    if(more) grid.insertBefore(frag,more); else grid.appendChild(frag);
+    if(more) { if(this._galleryMoreLeft) more.textContent=`Showing ${to} of ${all.length} · scroll for more`; else more.remove(); }
+    this._galleryPaging=false;
   },
 
 /** Make sure the row of a clip is drawn (it may sit beyond the first page), then return it. */

@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- The Clips list now draws the newest 60 clips first and adds more as you scroll, so a long list no longer lags on phones. The clip count above the list still shows the total, and a clip chosen from the timeline is always brought into the list.
-- Scrolling the Clips, Recordings and Reviews lists is smoother on phones. Rows no longer blur behind every duration chip, and the browser skips drawing rows that are off screen.
+- The Clips list now draws the newest 60 clips first and adds more as you scroll, so a long list no longer lags on phones. The clip count above the list still shows the total, and a clip chosen from the timeline is always brought into the list. Adding more clips no longer interrupts the scroll momentum on iPhone.
+- Scrolling the Clips, Recordings and Reviews lists is smoother on phones. Rows no longer blur behind every duration chip.
 - Scrolling the timeline with a finger is smoother on phones. Drag updates are applied once per screen frame instead of on every touch event, and the event cards are positioned without forcing a layout per card.
 - The "Drag START and END on the timeline" hint no longer blocks the download-range handles. On the horizontal timeline it sat right over them, so the first drag after opening the range picker did nothing for a few seconds.
 - Redesigned the vertical timeline: a flat panel with a quiet time scale, a neutral recording rail with detections as colour-coded dots, compact event rows (thumbnail, label, time, duration) in place of the large overlapping preview cards, a hatched future region above LIVE, and a single playhead pill (red `LIVE | time` at the live edge, blue time in the scale gutter during playback). Legend chips show a colour dot and the detection count. `timeline.thumbnail_size` now scales the event rows. Includes light-theme styling. "No recording" gaps are drawn as a faint neutral hatch instead of red, since they are expected when Frigate keeps only alert/detection footage.

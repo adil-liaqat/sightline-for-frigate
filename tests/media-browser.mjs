@@ -289,4 +289,4 @@ console.log('Media browser and desktop playback regression test passed.');
 // rows outside the viewport are skipped by the browser.
 const shellStyles=read('src/styles/shell.js');
 assert.match(shellStyles,/\.media-gallery \.ec \.ed\{[^}]*backdrop-filter:none/,'Duration chips in the media list must not use a per-row backdrop blur');
-assert.match(shellStyles,/\.media-gallery \.ec,\.card \.media-gallery \.rev,\.card \.media-gallery \.rec\{content-visibility:auto/,'Media list rows must use content-visibility:auto');
+assert.doesNotMatch(shellStyles,/\.media-gallery[^{}]*\{[^}]*content-visibility/,'Media list rows must not use content-visibility (it stops iOS scroll momentum)');
