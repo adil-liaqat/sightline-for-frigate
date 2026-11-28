@@ -284,3 +284,9 @@ console.log('Media browser and desktop playback regression test passed.');
   listeners[0][1]({ callback: () => {}, stopPropagation() { stopped = 'bad'; } });
   assert.equal(received.length, 1, 'Anything that is not a context request is ignored');
 }
+
+// Long Clips/Reviews lists must stay cheap to scroll on phones: no per-row backdrop blur, and
+// rows outside the viewport are skipped by the browser.
+const shellStyles=read('src/styles/shell.js');
+assert.match(shellStyles,/\.media-gallery \.ec \.ed\{[^}]*backdrop-filter:none/,'Duration chips in the media list must not use a per-row backdrop blur');
+assert.match(shellStyles,/\.media-gallery \.ec,\.card \.media-gallery \.rev,\.card \.media-gallery \.rec\{content-visibility:auto/,'Media list rows must use content-visibility:auto');
