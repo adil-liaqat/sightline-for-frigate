@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Scrolling the timeline with a finger is smoother on phones. Drag updates are applied once per screen frame instead of on every touch event, and the event cards are positioned without forcing a layout per card.
 - The "Drag START and END on the timeline" hint no longer blocks the download-range handles. On the horizontal timeline it sat right over them, so the first drag after opening the range picker did nothing for a few seconds.
 - Redesigned the vertical timeline: a flat panel with a quiet time scale, a neutral recording rail with detections as colour-coded dots, compact event rows (thumbnail, label, time, duration) in place of the large overlapping preview cards, a hatched future region above LIVE, and a single playhead pill (red `LIVE | time` at the live edge, blue time in the scale gutter during playback). Legend chips show a colour dot and the detection count. `timeline.thumbnail_size` now scales the event rows. Includes light-theme styling. "No recording" gaps are drawn as a faint neutral hatch instead of red, since they are expected when Frigate keeps only alert/detection footage.
 - Tracked objects without footage (no clip, e.g. objects that never became an alert or detection) are drawn hollow/faded on both timelines so it is clear what can be played.

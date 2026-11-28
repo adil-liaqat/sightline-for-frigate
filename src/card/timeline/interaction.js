@@ -216,7 +216,7 @@ _wireScrub() {
       this._scrubTarget = this._timelineFocusTs ?? swe;
       track.classList.add('grab');
     };
-    const mv=(x,y)=>{
+    const mvNow=(x,y)=>{
       if(!drag||pinch)return;
       // Once the finger/mouse moves, the old recording is no longer authoritative.
       // Do this on the first movement only; subsequent moves are cheap renders.
@@ -268,6 +268,21 @@ _wireScrub() {
         this._updateTimelineScrubLabel(this._timelineFocusTs);
       }
     };
+    // Touch and mouse move events can fire faster than the screen refreshes (and
+    // each one re-lays-out the whole timeline), which made scrolling lag on phones.
+    // Keep only the newest position and apply it once per frame; the release
+    // applies any position still waiting so the final time is exact.
+    let mvRaf=0,mvX=0,mvY=0;
+    const mv=(x,y)=>{
+      mvX=x; mvY=y;
+      if(typeof requestAnimationFrame!=='function'){ mvNow(x,y); return; }
+      if(mvRaf) return;
+      mvRaf=requestAnimationFrame(()=>{ mvRaf=0; mvNow(mvX,mvY); });
+    };
+    const flushMv=()=>{
+      if(!mvRaf) return;
+      cancelAnimationFrame(mvRaf); mvRaf=0; mvNow(mvX,mvY);
+    };
     const pinchMove=(touches)=>{
       if(!pinch||touches.length<2)return;
       const a=touches[0],b=touches[1];
@@ -286,6 +301,7 @@ _wireScrub() {
     };
     const up=()=>{
       if(pinch){pinch=false;pinchDistance=0;this._timelineInteracting=false;track.classList.remove('grab');this._timelineWasLiveBeforeGesture=false;this._timelineLiveCrossed=false;this._renderTimeline();this._scheduleTimelineDataLoad();return;}
+      flushMv();
       if(!drag)return;
       drag=false; track.classList.remove('grab');
       this._scrubGestureInvalidated=false;
@@ -396,7 +412,7 @@ _wireScrub() {
       if(drag){e.preventDefault();mv(e.touches[0].clientX,e.touches[0].clientY);}
     },{passive:false,signal});
     track.addEventListener('touchend',e=>{if(rangeDrag&&rangePointerId==null){e.preventDefault();stopRangeHandle();return;}if(scrubber){e.preventDefault();stopScrubber();return;}if(pinch){e.preventDefault();up();return;}up();},{passive:false,signal});
-    track.addEventListener('touchcancel',()=>{if(rangeDrag&&rangePointerId==null){stopRangeHandle();return;}if(scrubber){stopScrubber();return;}pinch=false;drag=false;this._timelineInteracting=false;this._timelineWasLiveBeforeGesture=false;this._timelineLiveCrossed=false;track.classList.remove('grab');this._renderTimeline();},{signal});
+    track.addEventListener('touchcancel',()=>{if(mvRaf){cancelAnimationFrame(mvRaf);mvRaf=0;}if(rangeDrag&&rangePointerId==null){stopRangeHandle();return;}if(scrubber){stopScrubber();return;}pinch=false;drag=false;this._timelineInteracting=false;this._timelineWasLiveBeforeGesture=false;this._timelineLiveCrossed=false;track.classList.remove('grab');this._renderTimeline();},{signal});
     track.addEventListener('wheel',e=>{
       e.preventDefault();
       if(this._downloadRange) return;

@@ -10660,7 +10660,7 @@ _wireScrub() {
       this._scrubTarget = this._timelineFocusTs ?? swe;
       track.classList.add('grab');
     };
-    const mv=(x,y)=>{
+    const mvNow=(x,y)=>{
       if(!drag||pinch)return;
       // Once the finger/mouse moves, the old recording is no longer authoritative.
       // Do this on the first movement only; subsequent moves are cheap renders.
@@ -10712,6 +10712,21 @@ _wireScrub() {
         this._updateTimelineScrubLabel(this._timelineFocusTs);
       }
     };
+    // Touch and mouse move events can fire faster than the screen refreshes (and
+    // each one re-lays-out the whole timeline), which made scrolling lag on phones.
+    // Keep only the newest position and apply it once per frame; the release
+    // applies any position still waiting so the final time is exact.
+    let mvRaf=0,mvX=0,mvY=0;
+    const mv=(x,y)=>{
+      mvX=x; mvY=y;
+      if(typeof requestAnimationFrame!=='function'){ mvNow(x,y); return; }
+      if(mvRaf) return;
+      mvRaf=requestAnimationFrame(()=>{ mvRaf=0; mvNow(mvX,mvY); });
+    };
+    const flushMv=()=>{
+      if(!mvRaf) return;
+      cancelAnimationFrame(mvRaf); mvRaf=0; mvNow(mvX,mvY);
+    };
     const pinchMove=(touches)=>{
       if(!pinch||touches.length<2)return;
       const a=touches[0],b=touches[1];
@@ -10730,6 +10745,7 @@ _wireScrub() {
     };
     const up=()=>{
       if(pinch){pinch=false;pinchDistance=0;this._timelineInteracting=false;track.classList.remove('grab');this._timelineWasLiveBeforeGesture=false;this._timelineLiveCrossed=false;this._renderTimeline();this._scheduleTimelineDataLoad();return;}
+      flushMv();
       if(!drag)return;
       drag=false; track.classList.remove('grab');
       this._scrubGestureInvalidated=false;
@@ -10840,7 +10856,7 @@ _wireScrub() {
       if(drag){e.preventDefault();mv(e.touches[0].clientX,e.touches[0].clientY);}
     },{passive:false,signal});
     track.addEventListener('touchend',e=>{if(rangeDrag&&rangePointerId==null){e.preventDefault();stopRangeHandle();return;}if(scrubber){e.preventDefault();stopScrubber();return;}if(pinch){e.preventDefault();up();return;}up();},{passive:false,signal});
-    track.addEventListener('touchcancel',()=>{if(rangeDrag&&rangePointerId==null){stopRangeHandle();return;}if(scrubber){stopScrubber();return;}pinch=false;drag=false;this._timelineInteracting=false;this._timelineWasLiveBeforeGesture=false;this._timelineLiveCrossed=false;track.classList.remove('grab');this._renderTimeline();},{signal});
+    track.addEventListener('touchcancel',()=>{if(mvRaf){cancelAnimationFrame(mvRaf);mvRaf=0;}if(rangeDrag&&rangePointerId==null){stopRangeHandle();return;}if(scrubber){stopScrubber();return;}pinch=false;drag=false;this._timelineInteracting=false;this._timelineWasLiveBeforeGesture=false;this._timelineLiveCrossed=false;track.classList.remove('grab');this._renderTimeline();},{signal});
     track.addEventListener('wheel',e=>{
       e.preventDefault();
       if(this._downloadRange) return;
@@ -12048,19 +12064,24 @@ _updateTimelineLive() {
       el.style.visibility=''; el.style.pointerEvents='';
       this._tlSetPoint(el,yPct(anchor),H);
     });
-    if(!H) track.querySelectorAll('.t-preview').forEach(el=>{
-      const ev=byId.get(String(el.dataset.eventId));
-      if(!ev) { el.style.visibility='hidden'; el.style.pointerEvents='none'; return; }
-      const anchor=Number.isFinite(Number(el.dataset.ts)) ? Number(el.dataset.ts) : Number(ev.start_time);
-      if(!Number.isFinite(anchor) || anchor<s || anchor>e) {
-        el.style.visibility='hidden'; el.style.pointerEvents='none'; return;
-      }
-      el.style.visibility=''; el.style.pointerEvents='';
+    if(!H) {
+      // Read every height first, then write. Reading offsetHeight between style
+      // writes forced a full layout per card on every move.
+      const previews=[...track.querySelectorAll('.t-preview')];
+      const heights=previews.map(el=>el.offsetHeight||92);
       const trackPx=Math.max(track.clientHeight||420,360);
-      const cardH=el.offsetHeight||92;
-      const y=(yPct(anchor)/100)*trackPx;
-      el.style.top=`${y-cardH/2}px`;
-    });
+      previews.forEach((el,i)=>{
+        const ev=byId.get(String(el.dataset.eventId));
+        if(!ev) { el.style.visibility='hidden'; el.style.pointerEvents='none'; return; }
+        const anchor=Number.isFinite(Number(el.dataset.ts)) ? Number(el.dataset.ts) : Number(ev.start_time);
+        if(!Number.isFinite(anchor) || anchor<s || anchor>e) {
+          el.style.visibility='hidden'; el.style.pointerEvents='none'; return;
+        }
+        el.style.visibility=''; el.style.pointerEvents='';
+        const y=(yPct(anchor)/100)*trackPx;
+        el.style.top=`${y-heights[i]/2}px`;
+      });
+    }
     track.querySelectorAll('.t-rec').forEach(el=>{
       const a=Number(el.dataset.start), b=Number(el.dataset.end); if(!Number.isFinite(a)||!Number.isFinite(b)) return;
       const top=yPct(Math.min(b,e));

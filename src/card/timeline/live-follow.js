@@ -134,19 +134,24 @@ _updateTimelineLive() {
       el.style.visibility=''; el.style.pointerEvents='';
       this._tlSetPoint(el,yPct(anchor),H);
     });
-    if(!H) track.querySelectorAll('.t-preview').forEach(el=>{
-      const ev=byId.get(String(el.dataset.eventId));
-      if(!ev) { el.style.visibility='hidden'; el.style.pointerEvents='none'; return; }
-      const anchor=Number.isFinite(Number(el.dataset.ts)) ? Number(el.dataset.ts) : Number(ev.start_time);
-      if(!Number.isFinite(anchor) || anchor<s || anchor>e) {
-        el.style.visibility='hidden'; el.style.pointerEvents='none'; return;
-      }
-      el.style.visibility=''; el.style.pointerEvents='';
+    if(!H) {
+      // Read every height first, then write. Reading offsetHeight between style
+      // writes forced a full layout per card on every move.
+      const previews=[...track.querySelectorAll('.t-preview')];
+      const heights=previews.map(el=>el.offsetHeight||92);
       const trackPx=Math.max(track.clientHeight||420,360);
-      const cardH=el.offsetHeight||92;
-      const y=(yPct(anchor)/100)*trackPx;
-      el.style.top=`${y-cardH/2}px`;
-    });
+      previews.forEach((el,i)=>{
+        const ev=byId.get(String(el.dataset.eventId));
+        if(!ev) { el.style.visibility='hidden'; el.style.pointerEvents='none'; return; }
+        const anchor=Number.isFinite(Number(el.dataset.ts)) ? Number(el.dataset.ts) : Number(ev.start_time);
+        if(!Number.isFinite(anchor) || anchor<s || anchor>e) {
+          el.style.visibility='hidden'; el.style.pointerEvents='none'; return;
+        }
+        el.style.visibility=''; el.style.pointerEvents='';
+        const y=(yPct(anchor)/100)*trackPx;
+        el.style.top=`${y-heights[i]/2}px`;
+      });
+    }
     track.querySelectorAll('.t-rec').forEach(el=>{
       const a=Number(el.dataset.start), b=Number(el.dataset.end); if(!Number.isFinite(a)||!Number.isFinite(b)) return;
       const top=yPct(Math.min(b,e));
