@@ -7,6 +7,9 @@
 import { ICONS } from '../../constants.js';
 import { cap, camDisplayName, labelColor } from '../../helpers.js';
 
+/** Clips drawn at a time in the Clips list. */
+const GALLERY_PAGE=60;
+
 const CHECK_ICON='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
 const PLAY_ICON='<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"></path></svg>';
 
@@ -47,7 +50,7 @@ async _revealPlayingInGallery(ev, {switchDate=true}={}) {
     if(!ev || (tab!=='clips' && tab!=='reviews')) return;
     const seq=this._galleryRevealSeq=(this._galleryRevealSeq||0)+1;
     const id=String(ev.id);
-    let row=this._galleryRowFor(id,tab);
+    let row=tab==='clips'?this._galleryShowClipRow(id):this._galleryRowFor(id,tab);
     const st=Number(ev.start_time);
     if(!row && switchDate && Number.isFinite(st) && this._mediaFilter && this._mediaQueryBounds) {
       const b=this._mediaQueryBounds();
@@ -106,6 +109,30 @@ _galleryGroupByDay(items, tsOf, rowHtml) {
     return html;
   },
 
+/** Add the next page of clips when the Clips list is scrolled near its end. */
+_galleryMoreOnScroll(grid) {
+    if(this._galleryMode!=='clips' || !this._galleryMoreLeft || this._galleryPaging) return;
+    if(grid.scrollTop+grid.clientHeight<grid.scrollHeight-240) return;
+    this._galleryPaging=true;
+    this._galleryLimit=(Number(this._galleryLimit)||GALLERY_PAGE)+GALLERY_PAGE;
+    const top=grid.scrollTop;
+    this._renderGallery();
+    grid.scrollTop=top;
+    requestAnimationFrame(()=>{ this._galleryPaging=false; });
+  },
+
+/** Make sure the row of a clip is drawn (it may sit beyond the first page), then return it. */
+_galleryShowClipRow(id) {
+    let row=this._galleryRowFor(id,'clips');
+    if(row || this._galleryMode!=='clips') return row;
+    const all=[...this._filterMediaEvents(this._eventsMode==='all'?this._allDisplayEvents():this._events)].sort((a,b)=>Number(b.start_time)-Number(a.start_time));
+    const i=all.findIndex(e=>String(e.id)===String(id));
+    if(i<0) return null;
+    this._galleryLimit=Math.max(Number(this._galleryLimit)||GALLERY_PAGE,i+GALLERY_PAGE);
+    this._renderGallery();
+    return this._galleryRowFor(id,'clips');
+  },
+
 _renderGallery(force=false) {
     const gallery=this.shadowRoot.querySelector('#media-gallery'); if(!gallery || !this._galleryMode) return;
     // While a native date/time picker owns the screen, do not mutate any part
@@ -122,8 +149,15 @@ _renderGallery(force=false) {
     this._normalizeMediaFilterState();
     const activeFilters=this._mediaFilterActive();
     if(tab==='clips') {
-      const events=[...this._filterMediaEvents(this._eventsMode==='all'?this._allDisplayEvents():this._events)].sort((a,b)=>Number(b.start_time)-Number(a.start_time)); title='Clips'; count=events.length;
-      content=events.length ? this._clipsListHTML(events) : this._emptyState(ICONS.clips,'No clips match','Try changing the filters');
+      const all=[...this._filterMediaEvents(this._eventsMode==='all'?this._allDisplayEvents():this._events)].sort((a,b)=>Number(b.start_time)-Number(a.start_time)); title='Clips'; count=all.length;
+      // A long list (hundreds of clips, each with a thumbnail) made scrolling lag on phones.
+      // Draw the newest clips first and add more as the list is scrolled.
+      const key=JSON.stringify(this._mediaFilter||{})+'|'+this._eventsMode;
+      if(this._galleryLimitKey!==key){ this._galleryLimitKey=key; this._galleryLimit=GALLERY_PAGE; }
+      const limit=Math.max(GALLERY_PAGE,Number(this._galleryLimit)||GALLERY_PAGE);
+      const events=all.slice(0,limit);
+      this._galleryMoreLeft=Math.max(0,all.length-events.length);
+      content=events.length ? this._clipsListHTML(events)+(this._galleryMoreLeft?`<div class="mg-more">Showing ${events.length} of ${all.length} · scroll for more</div>`:'') : this._emptyState(ICONS.clips,'No clips match','Try changing the filters');
     } else if(tab==='recordings') {
       const recs=this._filterMediaRecordings(this._recordingBrowse.length ? this._recordingBrowse : this._mergeRecs(this._recordings)).sort((a,b)=>b.start_time-a.start_time); title='Recordings'; count=recs.length;
       content=recs.length ? this._galleryGroupByDay(recs,r=>r.start_time,r=>{ const rs=Math.floor(r.start_time), re=Math.floor(r.end_time||Date.now()/1000); const d=Math.max(1,re-rs), mm=Math.floor(d/60), ss=d%60; return `<div class="rec" data-rs="${rs}" data-re="${re}"><div class="ric">${ICONS.recordings}</div><div class="rinf"><div class="rt">${this._time(r.start_time)} – ${this._time(r.end_time||Date.now()/1000)}</div><div class="rsub">${d>=3600?`${Math.floor(d/3600)}h ${Math.floor((d%3600)/60)}m`:`${mm?mm+'m ':''}${ss}s`}${r.events?' · '+r.events+(r.events===1?' event':' events'):''}</div></div><div class="rp" aria-hidden="true">${PLAY_ICON}</div></div>`; }) : this._emptyState(ICONS.recordings,'No recordings match','Try changing the filters');
@@ -150,7 +184,10 @@ _renderGallery(force=false) {
     const countEl=head?.querySelector('.media-gallery-count');
     if(countEl) { const noun={Clips:['clip','clips'],Recordings:['recording','recordings'],Reviews:['review','reviews']}[title]||['item','items']; countEl.textContent=`${count} ${count===1?noun[0]:noun[1]}`; }
     const filterBtn=head?.querySelector('#media-filter-btn'); if(filterBtn) filterBtn.classList.toggle('active',activeFilters);
-    if(grid) grid.innerHTML=content;
+    if(grid) {
+      grid.innerHTML=content;
+      if(!grid._pagerBound) { grid._pagerBound=true; grid.addEventListener('scroll',()=>this._galleryMoreOnScroll(grid),{passive:true}); }
+    }
     this._syncMarkAllButton?.();
     this._renderMediaFilter(force);
   },

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Clips list now draws the newest 60 clips first and adds more as you scroll, so a long list no longer lags on phones. The clip count above the list still shows the total, and a clip chosen from the timeline is always brought into the list.
 - Scrolling the Clips, Recordings and Reviews lists is smoother on phones. Rows no longer blur behind every duration chip, and the browser skips drawing rows that are off screen.
 - Scrolling the timeline with a finger is smoother on phones. Drag updates are applied once per screen frame instead of on every touch event, and the event cards are positioned without forcing a layout per card.
 - The "Drag START and END on the timeline" hint no longer blocks the download-range handles. On the horizontal timeline it sat right over them, so the first drag after opening the range picker did nothing for a few seconds.
