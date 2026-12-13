@@ -311,3 +311,54 @@ test('clips a few seconds apart group by default, and group_gap_seconds 0 keeps 
   expect(await groups(null)).toBeGreaterThan(3);
   expect(await groups(0)).toBe(0);
 });
+
+test('a clip whose video never arrives says so, and Try again plays it once Frigate answers',async({page})=>{
+  await ready(page);
+  // Frigate's video server answers 503 for the clip, as it does for some real clips
+  let broken=true;
+  await page.route('**/notifications/*/clip.mp4*',route=>broken?route.fulfill({status:503,body:'Service Unavailable'}):route.continue());
+  await page.evaluate(()=>{const c=window.preview.card;c._clipLoadTimeoutMs=800;window.__seek=null;c._seekTimelineTarget=t=>{window.__seek=t;};});
+  await clipRows(page).first().click();
+  const overlay=card(page).locator('.status-overlay:not(.hidden)');
+  await expect(overlay).toBeVisible();
+  await expect(overlay.locator('.status-title')).toHaveText("This clip didn't load");
+  await expect(overlay.locator('.status-retry')).toBeVisible();
+  await expect(overlay.locator('.status-alt')).toHaveText('Play from recording');
+  // the second action plays that moment from the recording
+  await overlay.locator('.status-alt').click();
+  expect(await page.evaluate(()=>window.__seek)).toBeGreaterThan(0);
+  // Try again, once the video can be fetched
+  await clipRows(page).first().click();
+  await expect(card(page).locator('.status-overlay:not(.hidden) .status-title')).toHaveText("This clip didn't load");
+  broken=false;
+  await card(page).locator('.status-overlay:not(.hidden) .status-retry').click();
+  const video=await playback(page);
+  await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(0.1);
+  await expect(card(page).locator('.status-overlay:not(.hidden)')).toHaveCount(0);
+});
+
+test('in Together a clip whose video never arrives says so while the other clips carry on',async({page})=>{
+  await ready(page,'?cameras=3&gap=0');
+  await page.evaluate(async()=>{
+    const fx=window.preview.mock.fixtures;
+    fx.events.filter(e=>/-1$/.test(e.id)).forEach(e=>{const c=['front_door','driveway','garden'].indexOf(e.camera);e.start_time=fx.now-240-c*8;e.end_time=e.start_time+20;});
+    await window.preview.card._loadWindow(true);
+    if(window.preview.card._loadAllCamsBackground) await window.preview.card._loadAllCamsBackground();
+  });
+  // Frigate cannot build the driveway clip's video
+  await page.route('**/notifications/driveway-1/clip.mp4*',route=>route.fulfill({status:503,body:'Service Unavailable'}));
+  await card(page).locator('[data-gallery-tab="clips"]').click();
+  await card(page).locator('.ovg [data-together]').click();
+  const together=card(page).locator('#together');
+  await expect(together.locator('.tg-tile')).toHaveCount(3);
+  // scrub to where all three clips are in play, then let it run
+  await together.locator('#tg-range').evaluate(el=>{el.value=String(Number(el.min)+14);el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await expect(together.locator('.tg-player')).toHaveCount(3);
+  const broken=together.locator('.tg-tile',{hasText:/Driveway/i});
+  await expect(broken.locator('.tg-ld')).toHaveText("Frigate couldn't load this clip",{timeout:20000});
+  // the shared clock is not held by it
+  const before=await together.locator('#tg-elapsed').textContent();
+  await expect.poll(()=>together.locator('#tg-elapsed').textContent(),{timeout:8000}).not.toBe(before);
+  // the others are not marked
+  await expect(together.locator('.tg-tile:not(:has-text("Driveway")) .tg-ld:visible',{hasText:"couldn't load"})).toHaveCount(0);
+});

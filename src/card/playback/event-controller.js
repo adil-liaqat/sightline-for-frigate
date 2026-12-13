@@ -246,10 +246,41 @@ async _showClip(ev, opts={}) {
       player.style.cssText='width:100%;height:100%;display:block;background:#000';
       viewer.appendChild(player);
       this._attachTimelineMediaClock(player, Number(ev.start_time)||this._timelineFocusTs||Math.floor(Date.now()/1000), token);
+      this._watchClipLoad(player, ev, token, () => this._showClip(ev, opts));
     } catch(err) {
       console.warn('[Frigate] event playback failed',err);
       if(this._playSeq===token) viewer.innerHTML='<div class="ld">Unable to play recording</div>';
     }
+  },
+
+/**
+ * A clip's video can fail to arrive without any error: Frigate's video server answers 503 for some clips and the player
+ * keeps retrying, so the viewer just says "Loading…". Watch the player; when no picture has arrived after a while, say so
+ * and offer a retry or the recording of that moment. The message goes away by itself if the picture does arrive.
+ */
+_watchClipLoad(player, ev, token, retry) {
+    const limit=Number.isFinite(this._clipLoadTimeoutMs) ? this._clipLoadTimeoutMs : 12000;
+    const startedAt=Date.now();
+    let shown=false;
+    const tick=()=>{
+      if(this._playSeq!==token || !player.isConnected) return;
+      const v=this._findVideo(player);
+      if(v && (v.readyState>=2 || Number(v.currentTime)>0)) {
+        if(shown && this._statusOverlayKind==='clip-failed') this._clearStatusOverlay();
+        return;
+      }
+      if(!shown && ((v && v.error) || Date.now()-startedAt>=limit)) {
+        shown=true;
+        const when=Number(ev?.start_time);
+        this._setStatusOverlay('error',"This clip didn't load","Frigate isn't returning this clip's video. You can try again, or play that moment from the recording.",{
+          retry:true, retryHandler:retry,
+          alt:Number.isFinite(when) ? {label:'Play from recording', handler:()=>{ this._clearStatusOverlay(); this._seekTimelineTarget(Math.floor(when)); }} : null,
+        });
+        this._statusOverlayKind='clip-failed';
+      }
+      if(Date.now()-startedAt<120000) setTimeout(tick,shown ? 1000 : 400);
+    };
+    setTimeout(tick,400);
   },
 
 async _showClipById(id, opts={}) {
@@ -284,6 +315,7 @@ async _showClipById(id, opts={}) {
       viewer.appendChild(player);
       const eventStart=Number(this._allDisplayEvents().find(e=>e.id===id)?.start_time);
       this._attachTimelineMediaClock(player, Number.isFinite(eventStart)?eventStart:(this._timelineFocusTs||Math.floor(Date.now()/1000)), token);
+      this._watchClipLoad(player, {id,start_time:eventStart}, token, () => this._showClipById(id, opts));
     } catch(err) {
       console.warn('[Frigate] event-id playback failed',err);
       if(this._playSeq===token) viewer.innerHTML='<div class="ld">Unable to play recording</div>';

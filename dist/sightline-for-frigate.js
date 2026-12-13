@@ -1633,11 +1633,13 @@ const SHELL_STYLES = `
   animation:frigateStatusSpin .75s linear infinite;
 }
 @keyframes frigateStatusSpin { to { transform:rotate(360deg); } }
-.status-retry {
+.status-retry, .status-alt {
   pointer-events:auto;
   margin-top:11px;padding:7px 13px;border:0;border-radius:11px;
   background:rgba(255,255,255,.14);color:#fff;font:600 12px -apple-system,BlinkMacSystemFont,sans-serif;
 }
+.status-retry:not([hidden]) + .status-alt:not([hidden]) { margin-left:8px; }
+.status-alt:not([hidden]) { display:inline-block; }
 ${STYLES}
 /* v14 Scrypted-style centered timeline layout */
 /* v21 timeline polish: stable detection clusters and object metadata */
@@ -5632,11 +5634,16 @@ _ensureStatusOverlay() {
           <div class="status-title"></div>
           <div class="status-detail"></div>
           <button class="status-retry" hidden type="button">Try again</button>
+          <button class="status-alt" hidden type="button"></button>
         </div>`;
       viewer.appendChild(overlay);
       overlay.querySelector('.status-retry').addEventListener('click',e=>{
         e.preventDefault(); e.stopPropagation();
         this._retryStatusOverlay?.();
+      });
+      overlay.querySelector('.status-alt').addEventListener('click',e=>{
+        e.preventDefault(); e.stopPropagation();
+        this._statusOverlayAlt?.();
       });
     }
     return overlay;
@@ -5650,6 +5657,7 @@ _setStatusOverlay(kind, title, detail='', opts={}) {
     const titleEl=overlay.querySelector('.status-title');
     const detailEl=overlay.querySelector('.status-detail');
     const retry=overlay.querySelector('.status-retry');
+    const alt=overlay.querySelector('.status-alt');
     const loading=kind==='loading' || kind==='connecting';
     const icons={offline:'⌁',error:'!',recording:'▶',info:'i',live:'•'};
     spinner.hidden=!loading;
@@ -5658,6 +5666,10 @@ _setStatusOverlay(kind, title, detail='', opts={}) {
     titleEl.textContent=title || '';
     detailEl.textContent=detail || '';
     retry.hidden=!opts.retry;
+    // an optional second action, e.g. { label:'Play from recording', handler }
+    alt.hidden=!opts.alt;
+    alt.textContent=opts.alt?.label || '';
+    this._statusOverlayAlt=opts.alt?.handler || null;
     overlay.classList.toggle('hidden',!title);
     this._statusOverlayKind=kind;
     this._statusOverlayRetry=opts.retry ? (opts.retryHandler || null) : null;
@@ -5672,6 +5684,7 @@ _clearStatusOverlay() {
     if(overlay) overlay.classList.add('hidden');
     this._statusOverlayKind=null;
     this._statusOverlayRetry=null;
+    this._statusOverlayAlt=null;
   },
 
 _cameraIsOffline() {
@@ -8481,7 +8494,13 @@ const togetherMethods = {
       // the clip's picture fills the tile the way video_fit says (set on the <video> itself, whatever the player's own styles do)
       const fit = this._config?.video_fit;
       if (fit && fit !== 'contain') video.style.setProperty('object-fit', fit, 'important');
-      const ready = () => { el.querySelector('.tg-ld').hidden = true; if (this._tg === tg) tg.dirty = true; };
+      const ready = () => {
+        const ld = el.querySelector('.tg-ld');
+        // the note that Frigate could not load the clip stays until a picture really arrives (metadata alone is not a picture)
+        if (tile.stalled) { if (video.readyState < 2) return; tile.stalled = false; ld.textContent = 'Loading…'; }
+        ld.hidden = true;
+        if (this._tg === tg) tg.dirty = true;
+      };
       for (const name of ['loadedmetadata', 'canplay', 'playing', 'seeked']) video.addEventListener(name, ready);
       if (video.readyState >= 1) ready();
     }, 200);
@@ -8546,13 +8565,22 @@ const togetherMethods = {
       // open the stream shortly before the clip's turn (or at once when its turn has come)
       if (tile.load === 'idle' && (st.state === 'playing' || (st.state === 'before' && -st.rel <= TOGETHER_PRELOAD_SECONDS)) && this._togetherLoadTile) this._togetherLoadTile(tg, tile);
       // a clip whose turn it is but whose stream is not ready yet makes the clock wait for it
-      if (st.state === 'playing' && tile.load !== 'failed' && (!video || video.readyState < 3 || video.seeking)) {
+      if (st.state === 'playing' && tile.load !== 'failed' && !tile.stalled && (!video || video.readyState < 3 || video.seeking)) {
         if (!waiting) tg.waitInfo = `${this._mediaCameraDisplay(tile.ev.camera)}: ${tile.load === 'loading' && !video ? 'opening the stream' : video ? `loading (state ${video.readyState})` : 'starting the player'}`;
         waiting = true;
       }
     }
     tg.waitMs = waiting ? tg.waitMs + elapsed : 0;
     tg.waiting = waiting && tg.waitMs < TOGETHER_MAX_WAIT_MS;
+    // a clip that has still shown no picture when the clock stops waiting for it says so (Frigate sometimes cannot build a clip's video)
+    if (waiting && !tg.waiting) {
+      for (const [tile, st] of states) {
+        if (st.state !== 'playing' || tile.load === 'failed' || tile.stalled || (tile.video && tile.video.readyState >= 2)) continue;
+        tile.stalled = true;
+        const ld = tile.el.querySelector('.tg-ld');
+        if (ld) { ld.hidden = false; ld.style.visibility = ''; ld.textContent = "Frigate couldn't load this clip"; }
+      }
+    }
     const run = tg.playing && !tg.waiting;
     for (const [tile, st] of states) {
       const video = tile.video;
@@ -8932,10 +8960,41 @@ async _showClip(ev, opts={}) {
       player.style.cssText='width:100%;height:100%;display:block;background:#000';
       viewer.appendChild(player);
       this._attachTimelineMediaClock(player, Number(ev.start_time)||this._timelineFocusTs||Math.floor(Date.now()/1000), token);
+      this._watchClipLoad(player, ev, token, () => this._showClip(ev, opts));
     } catch(err) {
       console.warn('[Frigate] event playback failed',err);
       if(this._playSeq===token) viewer.innerHTML='<div class="ld">Unable to play recording</div>';
     }
+  },
+
+/**
+ * A clip's video can fail to arrive without any error: Frigate's video server answers 503 for some clips and the player
+ * keeps retrying, so the viewer just says "Loading…". Watch the player; when no picture has arrived after a while, say so
+ * and offer a retry or the recording of that moment. The message goes away by itself if the picture does arrive.
+ */
+_watchClipLoad(player, ev, token, retry) {
+    const limit=Number.isFinite(this._clipLoadTimeoutMs) ? this._clipLoadTimeoutMs : 12000;
+    const startedAt=Date.now();
+    let shown=false;
+    const tick=()=>{
+      if(this._playSeq!==token || !player.isConnected) return;
+      const v=this._findVideo(player);
+      if(v && (v.readyState>=2 || Number(v.currentTime)>0)) {
+        if(shown && this._statusOverlayKind==='clip-failed') this._clearStatusOverlay();
+        return;
+      }
+      if(!shown && ((v && v.error) || Date.now()-startedAt>=limit)) {
+        shown=true;
+        const when=Number(ev?.start_time);
+        this._setStatusOverlay('error',"This clip didn't load","Frigate isn't returning this clip's video. You can try again, or play that moment from the recording.",{
+          retry:true, retryHandler:retry,
+          alt:Number.isFinite(when) ? {label:'Play from recording', handler:()=>{ this._clearStatusOverlay(); this._seekTimelineTarget(Math.floor(when)); }} : null,
+        });
+        this._statusOverlayKind='clip-failed';
+      }
+      if(Date.now()-startedAt<120000) setTimeout(tick,shown ? 1000 : 400);
+    };
+    setTimeout(tick,400);
   },
 
 async _showClipById(id, opts={}) {
@@ -8970,6 +9029,7 @@ async _showClipById(id, opts={}) {
       viewer.appendChild(player);
       const eventStart=Number(this._allDisplayEvents().find(e=>e.id===id)?.start_time);
       this._attachTimelineMediaClock(player, Number.isFinite(eventStart)?eventStart:(this._timelineFocusTs||Math.floor(Date.now()/1000)), token);
+      this._watchClipLoad(player, {id,start_time:eventStart}, token, () => this._showClipById(id, opts));
     } catch(err) {
       console.warn('[Frigate] event-id playback failed',err);
       if(this._playSeq===token) viewer.innerHTML='<div class="ld">Unable to play recording</div>';

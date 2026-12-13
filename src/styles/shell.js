@@ -55,11 +55,13 @@ export const SHELL_STYLES = `
   animation:frigateStatusSpin .75s linear infinite;
 }
 @keyframes frigateStatusSpin { to { transform:rotate(360deg); } }
-.status-retry {
+.status-retry, .status-alt {
   pointer-events:auto;
   margin-top:11px;padding:7px 13px;border:0;border-radius:11px;
   background:rgba(255,255,255,.14);color:#fff;font:600 12px -apple-system,BlinkMacSystemFont,sans-serif;
 }
+.status-retry:not([hidden]) + .status-alt:not([hidden]) { margin-left:8px; }
+.status-alt:not([hidden]) { display:inline-block; }
 ${STYLES}
 /* v14 Scrypted-style centered timeline layout */
 /* v21 timeline polish: stable detection clusters and object metadata */

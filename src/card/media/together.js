@@ -277,7 +277,13 @@ export const togetherMethods = {
       // the clip's picture fills the tile the way video_fit says (set on the <video> itself, whatever the player's own styles do)
       const fit = this._config?.video_fit;
       if (fit && fit !== 'contain') video.style.setProperty('object-fit', fit, 'important');
-      const ready = () => { el.querySelector('.tg-ld').hidden = true; if (this._tg === tg) tg.dirty = true; };
+      const ready = () => {
+        const ld = el.querySelector('.tg-ld');
+        // the note that Frigate could not load the clip stays until a picture really arrives (metadata alone is not a picture)
+        if (tile.stalled) { if (video.readyState < 2) return; tile.stalled = false; ld.textContent = 'Loading…'; }
+        ld.hidden = true;
+        if (this._tg === tg) tg.dirty = true;
+      };
       for (const name of ['loadedmetadata', 'canplay', 'playing', 'seeked']) video.addEventListener(name, ready);
       if (video.readyState >= 1) ready();
     }, 200);
@@ -342,13 +348,22 @@ export const togetherMethods = {
       // open the stream shortly before the clip's turn (or at once when its turn has come)
       if (tile.load === 'idle' && (st.state === 'playing' || (st.state === 'before' && -st.rel <= TOGETHER_PRELOAD_SECONDS)) && this._togetherLoadTile) this._togetherLoadTile(tg, tile);
       // a clip whose turn it is but whose stream is not ready yet makes the clock wait for it
-      if (st.state === 'playing' && tile.load !== 'failed' && (!video || video.readyState < 3 || video.seeking)) {
+      if (st.state === 'playing' && tile.load !== 'failed' && !tile.stalled && (!video || video.readyState < 3 || video.seeking)) {
         if (!waiting) tg.waitInfo = `${this._mediaCameraDisplay(tile.ev.camera)}: ${tile.load === 'loading' && !video ? 'opening the stream' : video ? `loading (state ${video.readyState})` : 'starting the player'}`;
         waiting = true;
       }
     }
     tg.waitMs = waiting ? tg.waitMs + elapsed : 0;
     tg.waiting = waiting && tg.waitMs < TOGETHER_MAX_WAIT_MS;
+    // a clip that has still shown no picture when the clock stops waiting for it says so (Frigate sometimes cannot build a clip's video)
+    if (waiting && !tg.waiting) {
+      for (const [tile, st] of states) {
+        if (st.state !== 'playing' || tile.load === 'failed' || tile.stalled || (tile.video && tile.video.readyState >= 2)) continue;
+        tile.stalled = true;
+        const ld = tile.el.querySelector('.tg-ld');
+        if (ld) { ld.hidden = false; ld.style.visibility = ''; ld.textContent = "Frigate couldn't load this clip"; }
+      }
+    }
     const run = tg.playing && !tg.waiting;
     for (const [tile, st] of states) {
       const video = tile.video;

@@ -89,11 +89,16 @@ _ensureStatusOverlay() {
           <div class="status-title"></div>
           <div class="status-detail"></div>
           <button class="status-retry" hidden type="button">Try again</button>
+          <button class="status-alt" hidden type="button"></button>
         </div>`;
       viewer.appendChild(overlay);
       overlay.querySelector('.status-retry').addEventListener('click',e=>{
         e.preventDefault(); e.stopPropagation();
         this._retryStatusOverlay?.();
+      });
+      overlay.querySelector('.status-alt').addEventListener('click',e=>{
+        e.preventDefault(); e.stopPropagation();
+        this._statusOverlayAlt?.();
       });
     }
     return overlay;
@@ -107,6 +112,7 @@ _setStatusOverlay(kind, title, detail='', opts={}) {
     const titleEl=overlay.querySelector('.status-title');
     const detailEl=overlay.querySelector('.status-detail');
     const retry=overlay.querySelector('.status-retry');
+    const alt=overlay.querySelector('.status-alt');
     const loading=kind==='loading' || kind==='connecting';
     const icons={offline:'⌁',error:'!',recording:'▶',info:'i',live:'•'};
     spinner.hidden=!loading;
@@ -115,6 +121,10 @@ _setStatusOverlay(kind, title, detail='', opts={}) {
     titleEl.textContent=title || '';
     detailEl.textContent=detail || '';
     retry.hidden=!opts.retry;
+    // an optional second action, e.g. { label:'Play from recording', handler }
+    alt.hidden=!opts.alt;
+    alt.textContent=opts.alt?.label || '';
+    this._statusOverlayAlt=opts.alt?.handler || null;
     overlay.classList.toggle('hidden',!title);
     this._statusOverlayKind=kind;
     this._statusOverlayRetry=opts.retry ? (opts.retryHandler || null) : null;
@@ -129,6 +139,7 @@ _clearStatusOverlay() {
     if(overlay) overlay.classList.add('hidden');
     this._statusOverlayKind=null;
     this._statusOverlayRetry=null;
+    this._statusOverlayAlt=null;
   },
 
 _cameraIsOffline() {
