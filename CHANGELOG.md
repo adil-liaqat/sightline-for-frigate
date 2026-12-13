@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clips from different cameras are now grouped for **Watch together** when they overlap by even one second, or start within 5 seconds of each other, instead of needing 3 seconds in common. This joins the usual "someone walks from one camera to the next" clips that used to stay separate. A group never runs longer than two minutes, so a long stretch of activity becomes several cards instead of one huge group. Set `media.group_gap_seconds` (0 to 60, also in the visual editor) to change the gap; 0 groups only clips that overlap.
 - The Clips list now draws the newest 60 clips first and adds more as you scroll, so a long list no longer lags on phones. The clip count above the list still shows the total, and a clip chosen from the timeline is always brought into the list. Adding more clips no longer interrupts the scroll momentum on iPhone.
 - Scrolling the Clips, Recordings and Reviews lists is smoother on phones. Rows no longer blur behind every duration chip.
 - Scrolling the timeline with a finger is smoother on phones. Drag updates are applied once per screen frame instead of on every touch event, and the event cards are positioned without forcing a layout per card.

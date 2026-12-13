@@ -171,8 +171,21 @@ console.log('Media browser and desktop playback regression test passed.');
   assert.equal(g.start, 1000, 'A group starts with its earliest clip');
   assert.equal(g.end, 1040, 'A group ends with its latest clip');
   assert.deepEqual(ids(groupOverlappingClips([clip('a', 'front', 1000, 1010), clip('b', 'front', 1005, 1020)], { now: 2000 })), ['a', 'b'], 'Two clips of the same camera are not grouped');
-  assert.deepEqual(ids(groupOverlappingClips([clip('b', 'driveway', 1008, 1030), clip('a', 'front', 1000, 1010)], { now: 2000 })), ['b', 'a'], 'Two seconds in common is not an overlap (the minimum is three)');
-  assert.deepEqual(ids(groupOverlappingClips([clip('b', 'driveway', 1007, 1030), clip('a', 'front', 1000, 1010)], { now: 2000 })), ['G[a,b]'], 'Three seconds in common is an overlap');
+  assert.deepEqual(ids(groupOverlappingClips([clip('b', 'driveway', 1009, 1030), clip('a', 'front', 1000, 1010)], { now: 2000 })), ['G[a,b]'], 'One second in common is an overlap');
+  assert.deepEqual(ids(groupOverlappingClips([clip('b', 'driveway', 1014, 1030), clip('a', 'front', 1000, 1010)], { now: 2000 })), ['G[a,b]'], 'A clip that starts 4 seconds after another ended is grouped with it');
+  assert.deepEqual(ids(groupOverlappingClips([clip('b', 'driveway', 1016, 1030), clip('a', 'front', 1000, 1010)], { now: 2000 })), ['b', 'a'], 'A gap of 6 seconds is more than the default 5');
+  assert.deepEqual(ids(groupOverlappingClips([clip('b', 'driveway', 1016, 1030), clip('a', 'front', 1000, 1010)], { now: 2000, gap: 6 })), ['G[a,b]'], 'The gap can be changed');
+  assert.deepEqual(ids(groupOverlappingClips([clip('b', 'driveway', 1012, 1030), clip('a', 'front', 1000, 1010)], { now: 2000, gap: 0 })), ['b', 'a'], 'Gap 0 groups only clips that overlap');
+  assert.deepEqual(ids(groupOverlappingClips([clip('b', 'driveway', 1010, 1030), clip('a', 'front', 1000, 1010)], { now: 2000, gap: 0 })), ['G[a,b]'], 'Gap 0 still groups clips that touch');
+  assert.deepEqual(ids(groupOverlappingClips([clip('b', 'front', 1012, 1030), clip('a', 'front', 1000, 1010)], { now: 2000 })), ['b', 'a'], 'A gap does not group two clips of the same camera');
+  // a long chain is cut into groups of at most maxSpan seconds, and no clip is lost or repeated
+  const walk = [];
+  for (let i = 0; i < 40; i++) walk.push(clip('w' + i, i % 2 ? 'garage' : 'gate', 1000 + i * 10, 1012 + i * 10));
+  const cut = groupOverlappingClips(walk.slice().reverse(), { now: 5000 });
+  const groups = cut.filter(x => x.group);
+  assert.ok(groups.length >= 3 && groups.every(x => x.end - x.start <= 120), 'A chain of clips is cut into groups of at most two minutes');
+  assert.equal(groups.reduce((n, x) => n + x.events.length, 0) + cut.filter(x => !x.group).length, 40, 'Every clip is in exactly one item');
+  assert.deepEqual(ids(groupOverlappingClips([clip('a', 'front', 1000, 1400), clip('b', 'driveway', 1100, 1110)], { now: 2000 })), ['G[a,b]'], 'One long clip can still be grouped with a short one');
   // a chain: A overlaps B, B overlaps C, A and C do not overlap each other
   const chain = groupOverlappingClips([clip('c', 'garden', 1030, 1060), clip('b', 'driveway', 1010, 1040), clip('a', 'front', 1000, 1015)], { now: 2000 });
   assert.deepEqual(ids(chain), ['G[a,b,c]'], 'Overlap chains into one group');

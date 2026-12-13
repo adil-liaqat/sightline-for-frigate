@@ -107,7 +107,7 @@ export const togetherMethods = {
       candidates = events.concat(others).sort((a, b) => Number(b.start_time) - Number(a.start_time));
     }
     // a group needs at least one clip the list is showing; clips of other cameras appear only inside a group
-    const items = groupOverlappingClips(candidates).filter((item) => (item.group ? item.events.some((ev) => shown.has(ev)) : shown.has(item.ev)));
+    const items = groupOverlappingClips(candidates, { gap: this._config?.media?.group_gap_seconds }).filter((item) => (item.group ? item.events.some((ev) => shown.has(ev)) : shown.has(item.ev)));
     for (const item of items) if (item.group) this._tgGroups.set(item.id, item);
     // a group sits at the day and place of its newest clip
     return byDay(items, (item) => (item.group ? Math.max(...item.events.map((ev) => Number(ev.start_time))) : item.ev.start_time),

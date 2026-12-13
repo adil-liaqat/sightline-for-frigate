@@ -4748,7 +4748,8 @@ setConfig(config) {
     const download = { default_range_seconds: Math.min(Math.round(downloadMaxMinutes*60),Math.round(num(downloadIn.default_range_seconds,60,2,1800))), max_range_minutes: downloadMaxMinutes };
     const reviewedDefault=['all','unreviewed','reviewed'].includes(mediaIn.reviewed_default) ? mediaIn.reviewed_default : 'all';
     // group_overlapping_clips: false keeps the Clips list as a plain list (no groups of overlapping clips)
-    const media = { reviewed_default: reviewedDefault, group_overlapping_clips: mediaIn.group_overlapping_clips !== false };
+    // group_gap_seconds: how far apart (seconds) clips of different cameras may be and still be grouped; 0 = only clips that overlap
+    const media = { reviewed_default: reviewedDefault, group_overlapping_clips: mediaIn.group_overlapping_clips !== false, group_gap_seconds: Math.round(num(mediaIn.group_gap_seconds ?? 5,5,0,60)) };
     const rawAspect=config.aspect_ratio==null || String(config.aspect_ratio).trim()==='' ? 'auto' : String(config.aspect_ratio).trim();
     const aspectValid = rawAspect==='auto' || /^(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)$/.test(rawAspect) || (Number.isFinite(Number(rawAspect)) && Number(rawAspect)>0);
     const streamHeightNum=Number(config.stream_height);
@@ -8114,12 +8115,17 @@ _renderMediaFilter(force=false) {
  *
  * Pure functions with no card state, so the rules are easy to test.
  *
- * Two clips overlap when they come from different cameras and share at least
- * `minOverlap` seconds. Overlap chains: A overlaps B and B overlaps C is one
- * group of three. Clips of one camera are never grouped with each other on
- * their own (the timeline already merges those), but they can join a group
- * through a clip of another camera.
+ * Two clips belong together when they come from different cameras and overlap at all, or start no more than
+ * `gap` seconds after the other one ended (a person walking from one camera's view into the next leaves a gap of a
+ * few seconds). Clips chain: A is close to B and B is close to C is one group of three, but a group never spans more
+ * than `maxSpan` seconds, so a busy afternoon does not become one huge group. Clips of one camera are never grouped
+ * with each other on their own (the timeline already merges those), but they can join a group through a clip of
+ * another camera.
  */
+
+/** Defaults: how far apart (seconds) two clips may be and still belong together, and the longest a group may run. */
+const OVERLAP_DEFAULT_GAP = 5;
+const OVERLAP_MAX_SPAN = 120;
 
 /** End of a clip in unix seconds; an event without an end (still running) lasts until `now`. */
 function overlapClipEnd(ev, now = Date.now() / 1000) {
@@ -8131,39 +8137,46 @@ function overlapClipEnd(ev, now = Date.now() / 1000) {
 
 /**
  * @param {Array} events        clips in display order (newest first)
- * @param {object} [options]    { minOverlap: seconds (default 3), now: unix seconds }
- * @returns {Array} the same clips in the same order, where each group of overlapping clips
+ * @param {object} [options]    { gap: seconds a clip may start after another one ended (default 5, 0 = only clips
+ *   that overlap), maxSpan: longest a group may run in seconds (default 120), now: unix seconds }
+ * @returns {Array} the same clips in the same order, where each group of clips that belong together
  *   is replaced (at the place of its first member) by { group: true, id, events, start, end }
  *   and every other clip stays { group: false, ev }.
  */
 function groupOverlappingClips(events, options = {}) {
-  const minOverlap = Number.isFinite(options.minOverlap) ? options.minOverlap : 3;
+  const gap = Number.isFinite(options.gap) ? Math.max(0, options.gap) : OVERLAP_DEFAULT_GAP;
+  const maxSpan = Number.isFinite(options.maxSpan) ? options.maxSpan : OVERLAP_MAX_SPAN;
   const now = Number.isFinite(options.now) ? options.now : Date.now() / 1000;
   const list = Array.isArray(events) ? events : [];
   // Only clips that can be played together: they need a video and a camera.
   const items = list
     .map((ev, index) => ({ ev, index, start: Number(ev?.start_time), end: overlapClipEnd(ev, now) }))
     .filter((x) => x.ev && x.ev.has_clip && x.ev.camera && Number.isFinite(x.start));
-  const byStart = items.slice().sort((a, b) => a.start - b.start);
-  const parent = new Map(byStart.map((x) => [x, x]));
-  const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
-  for (let i = 0; i < byStart.length; i++) {
-    for (let j = i + 1; j < byStart.length; j++) {
-      const a = byStart[i], b = byStart[j];
-      if (b.start > a.end - minOverlap) break; // sorted by start: no later clip can overlap `a` enough
-      if (a.ev.camera === b.ev.camera) continue;
-      if (Math.min(a.end, b.end) - b.start >= minOverlap) parent.set(find(a), find(b));
+  items.sort((a, b) => a.start - b.start);
+  // Walk the clips from the oldest. A clip joins the newest open group that holds a clip of another camera ending
+  // within `gap` seconds of its start, as long as the group stays within `maxSpan`; otherwise it opens a group.
+  const groups = [];
+  let open = [];
+  for (const x of items) {
+    open = open.filter((g) => g.end + gap >= x.start); // sorted by start: an older group that is out of reach stays out
+    let home = null;
+    for (let i = open.length - 1; i >= 0 && !home; i--) {
+      const g = open[i];
+      if (!g.members.some((m) => m.ev.camera !== x.ev.camera && m.end + gap >= x.start)) continue;
+      const span = Math.max(g.end, x.end) - g.start;
+      if (span <= Math.max(maxSpan, g.firstSpan)) home = g; // a single long clip may still pair with its neighbours
     }
+    if (home) { home.members.push(x); home.end = Math.max(home.end, x.end); continue; }
+    const g = { members: [x], start: x.start, end: x.end, firstSpan: x.end - x.start };
+    groups.push(g);
+    open.push(g);
   }
-  const comps = new Map();
-  for (const x of items) { const r = find(x); if (!comps.has(r)) comps.set(r, []); comps.get(r).push(x); }
   const groupOf = new Map(); // clip -> group
-  for (const members of comps.values()) {
-    if (members.length < 2 || new Set(members.map((m) => m.ev.camera)).size < 2) continue;
-    members.sort((a, b) => a.start - b.start);
-    const id = 'ovg-' + members.map((m) => String(m.ev.id)).sort().join('|');
-    const g = { group: true, id, events: members.map((m) => m.ev), start: members[0].start, end: Math.max(...members.map((m) => m.end)) };
-    for (const m of members) groupOf.set(m.ev, g);
+  for (const g of groups) {
+    if (g.members.length < 2 || new Set(g.members.map((m) => m.ev.camera)).size < 2) continue;
+    const id = 'ovg-' + g.members.map((m) => String(m.ev.id)).sort().join('|');
+    const out = { group: true, id, events: g.members.map((m) => m.ev), start: g.start, end: g.end };
+    for (const m of g.members) groupOf.set(m.ev, out);
   }
   const out = [];
   const placed = new Set();
@@ -8298,7 +8311,7 @@ const togetherMethods = {
       candidates = events.concat(others).sort((a, b) => Number(b.start_time) - Number(a.start_time));
     }
     // a group needs at least one clip the list is showing; clips of other cameras appear only inside a group
-    const items = groupOverlappingClips(candidates).filter((item) => (item.group ? item.events.some((ev) => shown.has(ev)) : shown.has(item.ev)));
+    const items = groupOverlappingClips(candidates, { gap: this._config?.media?.group_gap_seconds }).filter((item) => (item.group ? item.events.some((ev) => shown.has(ev)) : shown.has(item.ev)));
     for (const item of items) if (item.group) this._tgGroups.set(item.id, item);
     // a group sits at the day and place of its newest clip
     return byDay(items, (item) => (item.group ? Math.max(...item.events.map((ev) => Number(ev.start_time))) : item.ev.start_time),
@@ -14339,6 +14352,7 @@ _render() {
           <label><span class="field-label">Refresh interval (seconds)</span><input class="tf" id="refresh_seconds" type="number" min="15" max="3600" value="${this._config?.refresh_seconds||45}"><small class="mini-help">Background Frigate metadata/event refresh.</small></label>
           <label><span class="field-label">Reviews default</span><select class="tf" id="reviewed_default"><option value="all" ${(med.reviewed_default||'all')==='all'?'selected':''}>All</option><option value="unreviewed" ${med.reviewed_default==='unreviewed'?'selected':''}>Unreviewed</option><option value="reviewed" ${med.reviewed_default==='reviewed'?'selected':''}>Reviewed</option></select></label>
           <label class="chk-lbl"><input type="checkbox" id="group_overlapping_clips" ${med.group_overlapping_clips!==false?'checked':''}> Group overlapping clips<small class="mini-help">Clips from different cameras at the same time become one card you can watch together.</small></label>
+          <label><span class="field-label">Group clips up to (seconds apart)</span><input class="tf" id="group_gap_seconds" type="number" min="0" max="60" value="${med.group_gap_seconds??5}"><small class="mini-help">Clips of different cameras this close, or overlapping, are grouped. 0 groups only clips that overlap.</small></label>
         </div>
       </div>
 
@@ -14550,7 +14564,7 @@ _u() {
       default_range_seconds: Math.min(Math.round(dlMax*60),Math.max(2,Math.min(1800,Math.round(Number(g('download_default_range_seconds')||60))))),
       max_range_minutes: dlMax,
     };
-    c.media = { reviewed_default: this.querySelector('#reviewed_default')?.value || 'all', group_overlapping_clips: this.querySelector('#group_overlapping_clips')?.checked !== false };
+    c.media = { reviewed_default: this.querySelector('#reviewed_default')?.value || 'all', group_overlapping_clips: this.querySelector('#group_overlapping_clips')?.checked !== false, group_gap_seconds: (g('group_gap_seconds') === '' ? 5 : Math.max(0, Math.min(60, Math.round(Number(g('group_gap_seconds')) || 0)))) };
 
     // Startup behavior. Hidden tabs cannot be selected as the initial view, and
     // at least one tab always remains visible.

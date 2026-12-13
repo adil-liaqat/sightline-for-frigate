@@ -333,11 +333,12 @@ media:
 
 ### Overlapping clips
 
-Clips from different cameras that happen at the same time (at least 3 seconds in common) are grouped into one card in **Clips**, with a thumbnail from each camera. **Watch together** plays them side by side on one shared clock: one play/pause and scrubber for all cameras, sound from one camera at a time (tap a camera to switch), and **Grid** or **Focus** layouts. A camera whose clip has not started yet or has already ended is dimmed until the shared clock reaches it. Up to four clips play at once (the longest four when more overlap). The arrow on the card lists the individual clips, which open as usual.
+Clips from different cameras that happen at the same time (any overlap counts) or within a few seconds of each other (5 by default, for example a person walking from one camera's view into the next) are grouped into one card in **Clips**, with a thumbnail from each camera. **Watch together** plays them side by side on one shared clock: one play/pause and scrubber for all cameras, sound from one camera at a time (tap a camera to switch), and **Grid** or **Focus** layouts. A camera whose clip has not started yet or has already ended is dimmed until the shared clock reaches it. Up to four clips play at once (the longest four when more overlap). The arrow on the card lists the individual clips, which open as usual. A group never runs longer than two minutes, so a long run of activity is split into several cards instead of one huge one.
 
 ```yaml
 media:
   group_overlapping_clips: true   # false keeps the plain Clips list
+  group_gap_seconds: 5            # 0-60: how far apart (seconds) clips may be and still be grouped; 0 = only clips that overlap
 ```
 
 When recorded playback is active, Sightline displays a clear **Back to Live** control over the player. If the clip was opened from grid/Multiview, the control becomes **Back to Multiview** and restores the grid.

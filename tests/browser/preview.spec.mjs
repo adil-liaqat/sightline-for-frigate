@@ -153,7 +153,8 @@ test('video_fit fills the player box with a clip and is left alone for live',asy
 });
 
 test('overlapping clips group into one card and play together on one clock',async({page})=>{
-  await ready(page,'?cameras=3');
+  await ready(page,'?cameras=3&gap=0');
+  // (gap 0: only real overlaps group; the fixture's other clips sit 4 s apart, which the default 5 s gap would group)
   // make the third event of each camera overlap: three cameras, eight seconds apart, twenty seconds long
   await page.evaluate(async()=>{
     const fx=window.preview.mock.fixtures;
@@ -215,7 +216,7 @@ test('one camera in view still groups clips that overlap with the other cameras'
     const fx=window.preview.mock.fixtures, mock=window.preview.mock;
     fx.events.filter(e=>/-1$/.test(e.id)).forEach(e=>{const c=['front_door','driveway','garden'].indexOf(e.camera);e.start_time=fx.now-240-c*8;e.end_time=e.start_time+20;});
     const host=document.querySelector('sightline-card').parentElement, el=document.createElement('sightline-card');
-    el.setConfig({type:'custom:sightline-card',cameras:['front_door','driveway','garden'].map(c=>({entity:'camera.'+c,name:c})),default_tab:'clips',default_view:'single'});
+    el.setConfig({type:'custom:sightline-card',cameras:['front_door','driveway','garden'].map(c=>({entity:'camera.'+c,name:c})),default_tab:'clips',default_view:'single',media:{group_gap_seconds:0}});
     host.replaceChildren(el);el.hass=mock.hass;
   });
   const group=card(page).locator('.ovg');
@@ -233,7 +234,7 @@ test('on a phone the Together player is a full-screen sheet with its close butto
     const fx=window.preview.mock.fixtures, mock=window.preview.mock;
     fx.events.filter(e=>/-1$/.test(e.id)).forEach(e=>{const c=['front_door','driveway','garden'].indexOf(e.camera);e.start_time=fx.now-240-c*8;e.end_time=e.start_time+20;});
     const host=document.querySelector('sightline-card').parentElement, el=document.createElement('sightline-card');
-    el.setConfig({type:'custom:sightline-card',cameras:['front_door','driveway','garden'].map(c=>({entity:'camera.'+c,name:c})),default_tab:'clips',default_view:'single'});
+    el.setConfig({type:'custom:sightline-card',cameras:['front_door','driveway','garden'].map(c=>({entity:'camera.'+c,name:c})),default_tab:'clips',default_view:'single',media:{group_gap_seconds:0}});
     host.replaceChildren(el);el.hass=mock.hass;
   });
   await card(page).locator('[data-together]').click();
@@ -280,7 +281,7 @@ test('in wide Focus with more clips than fit, the chosen clip stays in place and
     const fx=window.preview.mock.fixtures, mock=window.preview.mock;
     fx.events.filter(e=>/-[12]$/.test(e.id)).forEach(e=>{const c=['front_door','driveway','garden'].indexOf(e.camera);e.start_time=fx.now-240-c*8;e.end_time=e.start_time+20;});
     const host=document.querySelector('sightline-card').parentElement, el=document.createElement('sightline-card');
-    el.setConfig({type:'custom:sightline-card',cameras:['front_door','driveway','garden'].map(c=>({entity:'camera.'+c,name:c})),default_tab:'clips',default_view:'single'});
+    el.setConfig({type:'custom:sightline-card',cameras:['front_door','driveway','garden'].map(c=>({entity:'camera.'+c,name:c})),default_tab:'clips',default_view:'single',media:{group_gap_seconds:0}});
     host.replaceChildren(el);el.hass=mock.hass;window.__sticky=el;
   });
   await expect.poll(()=>page.evaluate(()=>!!window.__sticky.shadowRoot.querySelector('[data-together]'))).toBe(true);
@@ -295,3 +296,18 @@ test('in wide Focus with more clips than fit, the chosen clip stays in place and
   expect(before.other-after.other).toBeGreaterThan(50);
 });
 
+
+test('clips a few seconds apart group by default, and group_gap_seconds 0 keeps only real overlaps apart',async({page})=>{
+  await ready(page);
+  // the fixture clips of the three cameras are 20 s long and start 24 s apart: 4 s gaps
+  const groups=gap=>page.evaluate(async(gap)=>{
+    const mock=window.preview.mock;
+    const host=document.querySelector('sightline-card').parentElement, el=document.createElement('sightline-card');
+    el.setConfig({type:'custom:sightline-card',cameras:['front_door','driveway','garden'].map(c=>({entity:'camera.'+c,name:c})),default_tab:'clips',default_view:'multiview',media:gap==null?{}:{group_gap_seconds:gap}});
+    host.replaceChildren(el);el.hass=mock.hass;
+    await new Promise(r=>setTimeout(r,1500));
+    return el.shadowRoot.querySelectorAll('.ovg').length;
+  },gap);
+  expect(await groups(null)).toBeGreaterThan(3);
+  expect(await groups(0)).toBe(0);
+});

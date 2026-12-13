@@ -61,7 +61,8 @@ setConfig(config) {
     const download = { default_range_seconds: Math.min(Math.round(downloadMaxMinutes*60),Math.round(num(downloadIn.default_range_seconds,60,2,1800))), max_range_minutes: downloadMaxMinutes };
     const reviewedDefault=['all','unreviewed','reviewed'].includes(mediaIn.reviewed_default) ? mediaIn.reviewed_default : 'all';
     // group_overlapping_clips: false keeps the Clips list as a plain list (no groups of overlapping clips)
-    const media = { reviewed_default: reviewedDefault, group_overlapping_clips: mediaIn.group_overlapping_clips !== false };
+    // group_gap_seconds: how far apart (seconds) clips of different cameras may be and still be grouped; 0 = only clips that overlap
+    const media = { reviewed_default: reviewedDefault, group_overlapping_clips: mediaIn.group_overlapping_clips !== false, group_gap_seconds: Math.round(num(mediaIn.group_gap_seconds ?? 5,5,0,60)) };
     const rawAspect=config.aspect_ratio==null || String(config.aspect_ratio).trim()==='' ? 'auto' : String(config.aspect_ratio).trim();
     const aspectValid = rawAspect==='auto' || /^(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)$/.test(rawAspect) || (Number.isFinite(Number(rawAspect)) && Number(rawAspect)>0);
     const streamHeightNum=Number(config.stream_height);

@@ -19,7 +19,7 @@ function mount() {
   mock=createMockHa({now,scenario:values.scenario,onRequest:p=>{document.querySelector('#request-count').textContent=String(++count);const li=document.createElement('li');li.textContent=`${p.type}${p.camera?' · '+p.camera:''}`;log.prepend(li);while(log.children.length>50)log.lastChild.remove();}});
   mock.hass.themes.darkMode=values.theme==='dark';
   card=document.createElement('sightline-card');
-  card.setConfig({cameras:cameras.slice(0,Number(values.cameras)).map(c=>({entity:`camera.${c}`,name:cameraName(c)})),theme:values.theme,default_tab:'clips',default_view:values.cameras==='3'?'multiview':'single',window_hours:48,refresh_seconds:30,stream_type:'hls',aspect_ratio:'16:9',timeline:{enabled:true}});
+  card.setConfig({cameras:cameras.slice(0,Number(values.cameras)).map(c=>({entity:`camera.${c}`,name:cameraName(c)})),theme:values.theme,default_tab:'clips',default_view:values.cameras==='3'?'multiview':'single',window_hours:48,refresh_seconds:30,stream_type:'hls',aspect_ratio:'16:9',timeline:{enabled:true},media:{group_gap_seconds:params.has('gap')?Number(params.get('gap')):5}});
   preview.replaceChildren(card);card.hass=mock.hass;
   document.querySelector('#scenario-note').textContent={populated:'Clips, reviewed and unreviewed detections, favorites, faces, zones, and two days of recordings. Each hour has a one-minute recording gap.',empty:'Connected cameras with an empty clip, review, and recording library.',offline:'Live cameras are unavailable. Retained clips and recordings remain playable.',slow:'Mock API responses take 800ms. Use this to inspect loading and navigation races.'}[values.scenario];
   // Expose the external mock and card for browser assertions and exploration.
