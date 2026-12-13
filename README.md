@@ -331,6 +331,20 @@ media:
   reviewed_default: all
 ```
 
+### Clip previews
+
+In the **Clips** and **Reviews** lists you can look inside a clip without opening it, the same way Frigate's own Review page does:
+
+- **Mouse:** hover a thumbnail and move across it. The thumbnail turns into a preview of the whole clip, and the position of the mouse is the position in the clip. A thin bar along the bottom shows where you are.
+- **Touch screen:** press and hold a thumbnail (about half a second) to play the preview on a loop. Let go to stop. If your finger moves, it is a scroll and nothing happens, and the tap that ends a hold does not open the clip.
+
+The previews are Frigate's own small, low-frame-rate preview videos for a time range, passed on by the Home Assistant Frigate integration (`/api/frigate/<instance>/preview/…`). They are tiny (tens of kilobytes for a clip of a few seconds) and are only fetched when you hover or hold, one at a time. Where Frigate or the integration has no preview for a clip, for example for older footage, the normal thumbnail stays. The preview is not available when the integration is too old to have that endpoint.
+
+```yaml
+media:
+  hover_preview: true   # false turns the previews off (also in the visual editor: Data & browser)
+```
+
 ### Overlapping clips
 
 Clips from different cameras that happen at the same time (any overlap counts) or within a few seconds of each other (5 by default, for example a person walking from one camera's view into the next) are grouped into one card in **Clips**, with a thumbnail from each camera. **Watch together** plays them side by side on one shared clock: one play/pause and scrubber for all cameras, sound from one camera at a time (tap a camera to switch), and **Grid** or **Focus** layouts. A camera whose clip has not started yet or has already ended is dimmed until the shared clock reaches it. Up to four clips play at once (the longest four when more overlap). The arrow on the card lists the individual clips, which open as usual. A group never runs longer than two minutes, so a long run of activity is split into several cards instead of one huge one.
@@ -430,6 +444,7 @@ If `bg_color` is set, that color becomes the tint for the translucent card surfa
 | `bg_color` | unset | Custom card/glass tint. |
 | `transparency` | `0` | Surface transparency from 0–100%. |
 | `media.reviewed_default` | `all` | Which Reviews open first: `all`, `unreviewed` or `reviewed`. |
+| `media.hover_preview` | `true` | Preview a clip or review from its thumbnail in the Clips and Reviews lists: hover and move the mouse across it to scrub through the whole clip, or press and hold on a touch screen to play it. `false` turns it off. See [Clip previews](#clip-previews). |
 | `media.group_overlapping_clips` | `true` | Group clips from different cameras that happen at the same time (or a few seconds apart) into one card with a **Watch together** button. `false` keeps the plain Clips list, and `media.group_gap_seconds` is then ignored. See [Overlapping clips](#overlapping-clips). |
 | `media.group_gap_seconds` | `5` | How far apart, in seconds, clips from different cameras may be and still be grouped. Clips that overlap are always grouped. `0` groups only clips that overlap; the maximum is `60`. A group never runs longer than two minutes. |
 | `two_way_audio` | `false` | Enable push-to-talk when supported. |
@@ -492,6 +507,7 @@ download:
 
 media:
   reviewed_default: all
+  hover_preview: true
   group_overlapping_clips: true
   group_gap_seconds: 5
 

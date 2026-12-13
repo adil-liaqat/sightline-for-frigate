@@ -49,6 +49,7 @@ export const BUNDLE_MODULES = [
   'src/card/media/filters.js',
   'src/card/media/overlap.js',
   'src/card/media/together.js',
+  'src/card/media/preview.js',
   'src/card/browser.js',
 
   // Event and continuous-recording playback.

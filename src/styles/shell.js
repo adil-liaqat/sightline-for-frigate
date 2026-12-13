@@ -63,6 +63,14 @@ export const SHELL_STYLES = `
 .status-retry:not([hidden]) + .status-alt:not([hidden]) { margin-left:8px; }
 .status-alt:not([hidden]) { display:inline-block; }
 ${STYLES}
+/* Clip previews in the lists: hover and scrub with a mouse, press and hold on touch */
+.card .et .pv, .card .rev-th .pv { position:absolute; inset:0; z-index:3; background:#000; opacity:0; transition:opacity .12s ease; pointer-events:none; }
+.card .et .pv.on, .card .rev-th .pv.on { opacity:1; }
+.card .pv .pv-video { display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; }
+.card .pv .pv-bar { position:absolute; left:0; bottom:0; height:3px; width:0; background:var(--c-acc,#0a84ff); pointer-events:none; }
+.card .rev-th { position:relative; }
+.card .ec .et, .card .rev .rev-th { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+.card .ec .et img, .card .rev .rev-th img { -webkit-user-drag:none; }
 /* v14 Scrypted-style centered timeline layout */
 /* v21 timeline polish: stable detection clusters and object metadata */
 .card .t-dot{position:relative;}

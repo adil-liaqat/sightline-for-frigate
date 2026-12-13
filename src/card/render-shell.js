@@ -87,6 +87,7 @@ _renderShell() {
       this._clickListenerBound = true;
       this.shadowRoot.addEventListener('click', e=>this._click(e));
     }
+    this._pvBind?.(); // clip previews on hover / press and hold (once)
     if (!this._changeListenerBound) { this._changeListenerBound=true; this.shadowRoot.addEventListener('change', e=>this._change(e)); }
     if (!this._mediaPickerListenerBound) {
       this._mediaPickerListenerBound=true;

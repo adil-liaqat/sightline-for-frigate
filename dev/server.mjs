@@ -35,6 +35,8 @@ const server=http.createServer((req,res)=>{
     if(route==='/dev/reload') {res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});res.write(': ready\n\n');clients.add(res);req.on('close',()=>clients.delete(res));return;}
     const notification=route.match(/^\/api\/frigate\/demo\/notifications\/([^/]+)\/(thumbnail.jpg|snapshot.jpg|clip.mp4)$/);
     if(notification){const ev=fixtures.events.find(ev=>ev.id===notification[1]);if(!ev){res.writeHead(404).end();return;}file(req,res,path.join(root,'dev/media',`${ev.camera}.${notification[2].endsWith('.mp4')?'mp4':'jpg'}`));return;}
+    const preview=route.match(/^\/api\/frigate\/demo\/preview\/([^/]+)\/start\/(\d+)\/end\/(\d+)$/);
+    if(preview&&cameras.includes(preview[1])){file(req,res,path.join(root,'dev/media',`${preview[1]}.mp4`));return;}
     const vod=route.match(/^\/api\/frigate\/demo\/vod\/([^/]+)\/start\/(\d+)\/end\/(\d+)\/(master|index).m3u8$/);
     if(vod && cameras.includes(vod[1])) {
       const [,camera,start,end,kind]=vod;

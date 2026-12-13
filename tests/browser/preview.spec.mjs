@@ -362,3 +362,72 @@ test('in Together a clip whose video never arrives says so while the other clips
   // the others are not marked
   await expect(together.locator('.tg-tile:not(:has-text("Driveway")) .tg-ld:visible',{hasText:"couldn't load"})).toHaveCount(0);
 });
+
+const pvThumb='.media-gallery-grid .ec .et';
+const root=()=>document.querySelector('sightline-card').shadowRoot;
+test('hovering a clip thumbnail scrubs its preview with the mouse, and leaving removes it',async({page})=>{
+  await ready(page);
+  const thumb=card(page).locator(pvThumb).first();
+  await thumb.hover({position:{x:6,y:20}});
+  const video=card(page).locator('.pv .pv-video');
+  await expect(video).toBeVisible();
+  expect(await video.getAttribute('src')).toMatch(/\/preview\/[a-z_]+\/start\/\d+\/end\/\d+/);
+  await expect.poll(()=>video.evaluate(v=>v.readyState)).toBeGreaterThanOrEqual(2);
+  const early=await video.evaluate(v=>v.currentTime), dur=await video.evaluate(v=>v.duration);
+  expect(dur).toBeGreaterThan(1);
+  await thumb.hover({position:{x:72,y:20}});
+  await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(early+dur*0.4);
+  expect(await video.evaluate(v=>v.paused)).toBe(true); // scrubbing, not playing
+  await page.mouse.move(700,5);
+  await expect(card(page).locator('.pv')).toHaveCount(0);
+});
+test('hovering a review thumbnail shows its preview too',async({page})=>{
+  await ready(page);
+  await card(page).locator('[data-gallery-tab="reviews"]').click();
+  const thumb=card(page).locator('.media-gallery-grid .rev .rev-th').first();
+  await expect(thumb).toBeVisible();
+  await thumb.hover({position:{x:20,y:20}});
+  await expect(card(page).locator('.pv .pv-video')).toBeVisible();
+});
+test('on touch, press and hold plays the preview on a loop; the tap that ends it does not open the clip, a plain tap still does, and scrolling does nothing',async({page})=>{
+  await ready(page);
+  const fire=(type,extra={})=>page.evaluate(({type,extra,sel})=>{
+    const el=document.querySelector('sightline-card').shadowRoot.querySelector(sel);
+    const r=el.getBoundingClientRect();
+    const init={bubbles:true,composed:true,cancelable:true,clientX:r.left+20+(extra.dx||0),clientY:r.top+20+(extra.dy||0),pointerType:'touch',pointerId:7,button:0,isPrimary:true};
+    el.dispatchEvent(type==='click'?new MouseEvent('click',init):new PointerEvent(type,init));
+  },{type,extra,sel:'.media-gallery-grid .ec .et'});
+  await expect(card(page).locator(pvThumb).first()).toBeVisible();
+  const pv=card(page).locator('.pv .pv-video');
+  // a hold
+  await fire('pointerdown');
+  await expect(pv).toBeVisible({timeout:3000});
+  expect(await pv.evaluate(v=>v.loop)).toBe(true);
+  await expect.poll(()=>pv.evaluate(v=>v.paused)).toBe(false);
+  await fire('pointerup'); await fire('click');
+  await expect(card(page).locator('.pv')).toHaveCount(0);
+  expect(await page.evaluate(()=>window.preview.card._playing||null)).toBeNull(); // the clip did not open
+  // a finger that moves is scrolling
+  await fire('pointerdown');
+  await fire('pointermove',{dy:30});
+  await page.waitForTimeout(800);
+  await expect(card(page).locator('.pv')).toHaveCount(0);
+  await fire('pointerup');
+  // a quick tap opens the clip as before
+  await page.waitForTimeout(800);
+  await clipRows(page).first().click();
+  await expect.poll(()=>page.evaluate(()=>window.preview.card._playing?.id||null)).not.toBeNull();
+});
+test('media.hover_preview false turns the previews off',async({page})=>{
+  await ready(page);
+  await page.evaluate(()=>{
+    const host=document.querySelector('sightline-card').parentElement, el=document.createElement('sightline-card');
+    el.setConfig({type:'custom:sightline-card',cameras:['front_door','driveway','garden'].map(c=>({entity:'camera.'+c,name:c})),default_tab:'clips',default_view:'single',media:{hover_preview:false}});
+    host.replaceChildren(el);el.hass=window.preview.mock.hass;
+  });
+  await expect(card(page).locator('.media-gallery-head .section-label')).toHaveText('Clips');
+  await expect(clipRows(page).first()).toBeVisible();
+  await card(page).locator(pvThumb).first().hover({position:{x:20,y:20}});
+  await page.waitForTimeout(700);
+  await expect(card(page).locator('.pv')).toHaveCount(0);
+});

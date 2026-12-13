@@ -10,6 +10,7 @@ import { mediaNavigationMethods } from './media/navigation.js';
 import { mediaGalleryMethods } from './media/gallery.js';
 import { mediaFilterMethods } from './media/filters.js';
 import { togetherMethods } from './media/together.js';
+import { mediaPreviewMethods } from './media/preview.js';
 
 export const browserMethods = mergeMethodGroups(
   mediaPickerMethods,
@@ -17,4 +18,5 @@ export const browserMethods = mergeMethodGroups(
   mediaGalleryMethods,
   mediaFilterMethods,
   togetherMethods,
+  mediaPreviewMethods,
 );

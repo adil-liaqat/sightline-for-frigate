@@ -50,6 +50,11 @@ card.setConfig({ cameras:[{entity:'camera.test'}], default_tab:'reviews', hidden
 assert.deepEqual([...card._config.hidden_tabs], ['recordings','live'], 'Live can be hidden');
 assert.equal(card._config.default_tab, 'reviews');
 assert.equal(card._liveTabHidden(), true);
+// media.hover_preview: on unless it is false
+for (const [given, want] of [[undefined, true], [true, true], [false, false], [0, true]]) {
+  card.setConfig({ cameras:[{entity:'camera.test'}], media:{ hover_preview: given } });
+  assert.equal(card._config.media.hover_preview, want, 'hover_preview ' + String(given));
+}
 // media.group_gap_seconds: default 5, 0 allowed, clamped to 0..60, invalid values fall back to 5
 for (const [given, want] of [[undefined, 5], [null, 5], [0, 0], [3, 3], [99, 60], [-4, 0], ['x', 5]]) {
   card.setConfig({ cameras:[{entity:'camera.test'}], media:{ group_gap_seconds: given } });
