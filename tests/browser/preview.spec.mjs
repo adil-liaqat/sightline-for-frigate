@@ -419,15 +419,14 @@ test('on touch, press and hold plays the preview on a loop; the tap that ends it
   await expect.poll(()=>page.evaluate(()=>window.preview.card._playing?.id||null)).not.toBeNull();
 });
 test('media.hover_preview false turns the previews off',async({page})=>{
-  await ready(page);
-  await page.evaluate(()=>{
-    const host=document.querySelector('sightline-card').parentElement, el=document.createElement('sightline-card');
-    el.setConfig({type:'custom:sightline-card',cameras:['front_door','driveway','garden'].map(c=>({entity:'camera.'+c,name:c})),default_tab:'clips',default_view:'single',media:{hover_preview:false}});
-    host.replaceChildren(el);el.hass=window.preview.mock.hass;
-  });
-  await expect(card(page).locator('.media-gallery-head .section-label')).toHaveText('Clips');
+  await ready(page,'?preview=0');
   await expect(clipRows(page).first()).toBeVisible();
   await card(page).locator(pvThumb).first().hover({position:{x:20,y:20}});
   await page.waitForTimeout(700);
   await expect(card(page).locator('.pv')).toHaveCount(0);
+  // the same page with previews on does show one (so the check above can fail)
+  await page.goto('/');
+  await expect(clipRows(page).first()).toBeVisible();
+  await card(page).locator(pvThumb).first().hover({position:{x:20,y:20}});
+  await expect(card(page).locator('.pv .pv-video')).toBeVisible();
 });
