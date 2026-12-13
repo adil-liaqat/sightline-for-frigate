@@ -302,7 +302,7 @@ You can choose which tab is shown when the card first loads:
 default_tab: clips
 ```
 
-Valid values are `live`, `clips`, `recordings`, and `reviews`. If the configured default tab is also listed in `hidden_tabs`, Sightline falls back to Live.
+Valid values are `live`, `clips`, `recordings`, and `reviews`. If the configured default tab is also listed in `hidden_tabs`, Sightline falls back to Live (or to the first visible tab when Live is hidden too).
 
 When `default_tab: clips` is used, Sightline can optionally open and autoplay the newest retained clip after the initial media load:
 
@@ -334,6 +334,8 @@ media:
 ### Overlapping clips
 
 Clips from different cameras that happen at the same time (any overlap counts) or within a few seconds of each other (5 by default, for example a person walking from one camera's view into the next) are grouped into one card in **Clips**, with a thumbnail from each camera. **Watch together** plays them side by side on one shared clock: one play/pause and scrubber for all cameras, sound from one camera at a time (tap a camera to switch), and **Grid** or **Focus** layouts. A camera whose clip has not started yet or has already ended is dimmed until the shared clock reaches it. Up to four clips play at once (the longest four when more overlap). The arrow on the card lists the individual clips, which open as usual. A group never runs longer than two minutes, so a long run of activity is split into several cards instead of one huge one.
+
+Two clips are grouped when they come from different cameras and either overlap at all or one starts no more than `group_gap_seconds` after the other ended. Clips of the same camera are never grouped with each other, but they can join a group through a clip of another camera. Only clips that have a video are grouped. To turn grouping off, set `group_overlapping_clips: false` or untick **Group overlapping clips** in the visual editor (Data & browser), where the gap has its own field right below it.
 
 ```yaml
 media:
@@ -420,12 +422,16 @@ If `bg_color` is set, that color becomes the tint for the translucent card surfa
 | `hidden_tabs` | `[]` | Hide any of `live`, `clips`, `recordings`, and `reviews`. At least one tab always stays visible. When `live` is hidden, the card starts on `default_tab` (or the first visible tab), and Back buttons and reaching LIVE on the timeline return to the last visible tab instead of Live. Reviews and Clips then rest on their newest item, loaded paused with the timeline on it, instead of a live stream (Multiview keeps its live grid). |
 | `stream_type` | `webrtc` | `webrtc` or `hls`. |
 | `aspect_ratio` | `auto` | Automatic, preset, or custom `W:H` player ratio. |
+| `video_fit` | `contain` | What a clip, review or recording does when its shape differs from the player box: `contain` keeps the whole picture with black bars, `cover` fills the box and crops the edges, `fill` fills the box and stretches the picture. Live view is not affected. See [Aspect ratio and stream height](#aspect-ratio-and-stream-height). |
 | `stream_height` | unset | Explicit player height in `vh`; overrides aspect-ratio height. |
 | `stream_resizable` | `false` | Allow drag-resizing of the live view. |
 | `theme` | `dark` | `dark`, `light`, or `auto`. |
 | `accent_color` | unset | Custom accent color. |
 | `bg_color` | unset | Custom card/glass tint. |
 | `transparency` | `0` | Surface transparency from 0–100%. |
+| `media.reviewed_default` | `all` | Which Reviews open first: `all`, `unreviewed` or `reviewed`. |
+| `media.group_overlapping_clips` | `true` | Group clips from different cameras that happen at the same time (or a few seconds apart) into one card with a **Watch together** button. `false` keeps the plain Clips list, and `media.group_gap_seconds` is then ignored. See [Overlapping clips](#overlapping-clips). |
+| `media.group_gap_seconds` | `5` | How far apart, in seconds, clips from different cameras may be and still be grouped. Clips that overlap are always grouped. `0` groups only clips that overlap; the maximum is `60`. A group never runs longer than two minutes. |
 | `two_way_audio` | `false` | Enable push-to-talk when supported. |
 | `two_way_audio_disconnect_seconds` | `90` | Delay before closing the talk WebRTC session after release. |
 
@@ -459,6 +465,7 @@ stream_height: 40
 stream_type: webrtc
 stream_resizable: true
 aspect_ratio: auto
+video_fit: contain
 transparency: 80
 
 timeline:
@@ -485,6 +492,8 @@ download:
 
 media:
   reviewed_default: all
+  group_overlapping_clips: true
+  group_gap_seconds: 5
 
 two_way_audio: true
 two_way_audio_disconnect_seconds: 90
@@ -537,6 +546,10 @@ stream_type: hls
 ### Clips, recordings, or reviews are empty
 
 First confirm the same camera has media available in Frigate itself and that the Home Assistant Frigate integration is connected. Sightline obtains Frigate data through Home Assistant rather than connecting the browser directly to your Frigate host.
+
+### A clip says "This clip didn't load"
+
+Frigate builds each clip's video on request, and for some clips its video server refuses (it answers HTTP 503), most often for clips that start partway into a recording file. Sightline waits about 12 seconds for a picture and then offers **Try again** and **Play from recording**. Play from recording plays that moment from the camera's recorded footage, which does not use the clip file, so it usually works when the clip does not. The recording keeps playing past the end of the event, and your cameras may have gaps if they only keep alerts and detections. In **Watch together**, a clip that cannot load says so in its own tile and the other clips carry on. If many clips fail, check the camera stream and the Frigate logs; the cause is on the Frigate side, not in the card.
 
 ### Two-way audio button is missing
 
